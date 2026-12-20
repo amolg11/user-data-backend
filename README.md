@@ -2,31 +2,52 @@
 
 Spring Boot API for the sign-up and sign-in UI in `first-my-app`.
 
-## Configuration
+## Docker
 
-The API uses MySQL with Spring Data JPA. Create a database named `userdata` (for example,
-with `CREATE DATABASE userdata;`). Configure `DATABASE_URL`, `DATABASE_USERNAME`, and
-`DATABASE_PASSWORD` if your connection differs from the values in
-`src/main/resources/application.yaml`. A typical local MySQL URL is
-`jdbc:mysql://localhost:3306/userdata`.
+Build the image from this directory:
 
-The Java persistence code is database-agnostic; the H2 dependency is used only for
-automated tests. For production, the MySQL JDBC driver configured in `pom.xml` is used.
+```powershell
+docker build -t user-data:local .
+```
 
-Set `JWT_SECRET_BASE64` to a Base64-encoded random value of at least 32 bytes before
-starting the application. For example, in PowerShell:
+Create a `.env` file next to the Dockerfile (do not commit it) with your MySQL connection
+and JWT secret:
+
+```powershell
+DATABASE_URL=jdbc:mysql://host.docker.internal:3306/user_data
+DATABASE_USERNAME=your_mysql_user
+DATABASE_PASSWORD=your_mysql_password
+JWT_SECRET_BASE64=your_base64_encoded_random_secret
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+```
+
+Generate a Base64 JWT secret that decodes to at least 32 random bytes in PowerShell:
 
 ```powershell
 $bytes = [byte[]]::new(32)
-[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-$env:JWT_SECRET_BASE64 = [Convert]::ToBase64String($bytes)
-.\mvnw.cmd spring-boot:run
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[Convert]::ToBase64String($bytes)
 ```
+
+Set `DATABASE_URL` to a MySQL server reachable from the container. `host.docker.internal`
+works when MySQL runs on the Docker host; when using a separate database container, use
+its Compose service name instead. The database (default schema `user_data`) must already
+exist.
+
+Run the API on port 8080:
+
+```powershell
+docker run --rm --env-file .env -p 8080:8080 user-data:local
+```
+
+The image runs as a non-root user. Keep `.env` and the JWT secret out of source control;
+in production, inject these values through your platform's secret manager. The Java
+persistence code uses Spring Data JPA; H2 is used only for automated tests. Tokens expire
+after one hour by default; override this with `JWT_EXPIRATION` using an ISO-8601 duration
+such as `PT30M`.
 
 By default, the UI at `http://localhost:5173` is allowed to call the API. Set
 `CORS_ALLOWED_ORIGINS` to a comma-separated list when deploying from other origins.
-Tokens expire after one hour by default; override this with `JWT_EXPIRATION` using an
-ISO-8601 duration such as `PT30M`.
 
 ## Endpoints
 
